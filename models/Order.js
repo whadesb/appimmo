@@ -22,6 +22,20 @@ const orderSchema = new mongoose.Schema({
     unique: true,
     sparse: true
   },
+  // openpay (EURC / USDC) : un achat peut avoir plusieurs commandes openpay
+  // (le client change de jeton, ou relance après expiration de la page).
+  // Celle qui est payée en entier active l'achat.
+  openpayOrders: [{
+    _id: false,
+    orderId: { type: String, required: true },     // identifiant openpay (0x…)
+    jeton: { type: String, enum: ['EURC', 'USDC'], required: true },
+    amountExpected: { type: String, required: true }, // plus petite unité du jeton
+    tauxUsd: { type: String },                     // taux BCE utilisé pour l'USDC
+    expiresAtMs: { type: Number },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  openpayPaidOrderId: { type: String },
+  paymentMethod: { type: String },                 // 'PayPal' | 'Bitcoin' | 'Stablecoin'
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -59,7 +73,7 @@ const orderSchema = new mongoose.Schema({
   }
 });
 
-
+orderSchema.index({ 'openpayOrders.orderId': 1 });
 
 module.exports = mongoose.model('Order', orderSchema);
 

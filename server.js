@@ -142,7 +142,9 @@ app.use(helmet.contentSecurityPolicy({
             "'self'", 
             "https://www.paypal.com", 
             "https://www.sandbox.paypal.com",
-            "https://mainnet.demo.btcpayserver.org" // <== AJOUT BTCPAY (Redirections)
+            "https://mainnet.demo.btcpayserver.org", // <== AJOUT BTCPAY (Redirections)
+            "https://pay.uap.immo",  // <== openpay (EURC / USDC)
+            "https://pay.eca-n.com"  // <== openpay, tant que pay.uap.immo n'est pas actif
         ] 
     }
 }));
@@ -185,6 +187,10 @@ async function resolveCaptureIdFromOrder(orderID) {
 app.use(compression());
 app.use(cookieParser());
 app.use('/paypal/webhook', express.raw({ type: 'application/json' }));
+// openpay (EURC / USDC) : la notification signée doit être lue en corps BRUT,
+// donc ce routeur DOIT rester avant express.urlencoded() et express.json().
+const openpay = require('./routes/openpay')({ isAuthenticatedJson, sendAdminNewOrder, sendInvoiceByEmail });
+app.use(openpay.webhook);
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(mongoSanitize({
@@ -222,8 +228,10 @@ passport.serializeUser(User.serializeUser());
 passport.deserializeUser(User.deserializeUser());
 app.set('view engine', 'ejs');
 app.use(express.static(path.join(__dirname, 'public')));
+app.use(openpay.app); // POST /process-openpay-payment
 
 mongoose.connect(process.env.MONGODB_URI).then(() => {
+  openpay.demarrerRattrapage(); // reprise horaire des paiements openpay non activés
   console.log('✅ Connected to MongoDB');
 
 
@@ -474,7 +482,18 @@ app.get('/:locale/payment', isAuthenticated, async (req, res) => {
 
     const cfg = getPaypalConfig();
 
+    // openpay : montants indicatifs (le prix réel est fixé à la création de la commande)
+    const openpayLib = require('./lib/openpay');
+    const openpayActif = openpayLib.estConfigure();
+    const usdRate = openpayActif ? await openpayLib.tauxUsd() : null;
+    const openpayInfo = {
+      actif: openpayActif,
+      eurc: openpayLib.formaterJeton(openpayLib.montantJeton(openpayLib.PRIX_PACK_CENTIMES, 'EUR'), locale),
+      usdc: usdRate ? openpayLib.formaterJeton(openpayLib.montantJeton(openpayLib.PRIX_PACK_CENTIMES, 'USD', usdRate), locale) : null,
+    };
+
     res.render('payment', {
+      openpayInfo,
       locale,
       i18n,
       propertyId: property._id,
@@ -2392,16 +2411,17 @@ app.get('/user/orders/:orderId/invoice', isAuthenticated, async (req, res) => {
 
     // 🧠 DÉTECTION INTELLIGENTE DU MODE DE PAIEMENT
     // Si btcPayInvoiceId existe, c'est du Bitcoin, sinon c'est PayPal
-    const paymentMethod = order.btcPayInvoiceId ? 'Bitcoin' : 'PayPal';
+    const paymentMethod = order.paymentMethod === 'Stablecoin' ? 'Stablecoin'
+      : (order.btcPayInvoiceId ? 'Bitcoin' : 'PayPal');
 
     const { invoicePath, fileBase } = await generateInvoicePDF({
       orderIdUap: order.orderId,
       
       // Si Bitcoin, on affiche l'ID BTCPay, sinon l'ID PayPal
-      paypalOrderId: order.paypalOrderId || (order.btcPayInvoiceId ? 'BTCPAY-' + order.btcPayInvoiceId : '-'),
+      paypalOrderId: order.paypalOrderId || order.openpayPaidOrderId || (order.btcPayInvoiceId ? 'BTCPAY-' + order.btcPayInvoiceId : '-'),
       
       // Si Bitcoin, on met 'CRYPTO', sinon le Capture ID PayPal
-      paypalCaptureId: order.paypalCaptureId || (order.btcPayInvoiceId ? 'CRYPTO' : '-'),
+      paypalCaptureId: order.paypalCaptureId || (order.openpayPaidOrderId ? 'STABLECOIN' : (order.btcPayInvoiceId ? 'CRYPTO' : '-')),
       
       amount: order.amount,
       currency: order.currency || 'EUR',

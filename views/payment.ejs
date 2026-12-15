@@ -129,6 +129,8 @@
         padding-bottom: 8px;
     }
     .ticket-style p:last-child { border-bottom: none; }
+    .btn-stablecoin { flex: 1; background: #fff; color: #1a4d8f; border: 2px solid #2775ca; border-radius: 8px; padding: 10px 12px; font-weight: 500; }
+    .btn-stablecoin:hover, .btn-stablecoin:focus { background: #2775ca; color: #fff; border-color: #2775ca; }
     
     /* Style Checkbox CGU */
     .cgu-wrapper {
@@ -322,6 +324,24 @@
                     </button>
                 </div>
             </div>
+
+            <% if (typeof openpayInfo !== 'undefined' && openpayInfo.actif) { %>
+            <!-- Stablecoins (openpay) -->
+            <div id="openpay-block" class="mt-4 pt-3 border-top">
+                <p class="mb-2"><strong><%= i18n.pay_with_stablecoin %></strong></p>
+                <div class="d-flex flex-column flex-sm-row gap-2">
+                    <button type="button" class="btn btn-stablecoin openpay-btn" data-jeton="EURC">
+                        <%= i18n.pay_with_eurc %> · <strong><%= openpayInfo.eurc %> EURC</strong>
+                    </button>
+                    <% if (openpayInfo.usdc) { %>
+                    <button type="button" class="btn btn-stablecoin openpay-btn" data-jeton="USDC">
+                        <%= i18n.pay_with_usdc %> · <strong>≈ <%= openpayInfo.usdc %> USDC</strong>
+                    </button>
+                    <% } %>
+                </div>
+                <p class="form-text mt-2 mb-0"><small><i class="bi bi-info-circle"></i> <%= i18n.stablecoin_notice %></small></p>
+            </div>
+            <% } %>
         </div>
         
         <input type="hidden" id="propertyId" value="<%= propertyId %>">
@@ -594,6 +614,50 @@ document.getElementById('btc-button').addEventListener('click', async function (
       btn.disabled = false;
       btn.innerHTML = originalText;
   }
+});
+</script>
+
+<script>
+/* ---------- openpay (EURC / USDC) ---------- */
+document.querySelectorAll('.openpay-btn').forEach(function (btn) {
+  btn.addEventListener('click', async function () {
+    if (!document.getElementById('cgu-checkbox').checked) {
+      alert(<%- JSON.stringify(i18n.accept_cgu || "Veuillez accepter les CGU.") %>);
+      return;
+    }
+    var jeton = btn.getAttribute('data-jeton');
+    var confirmation = <%- JSON.stringify(i18n.stablecoin_confirm || '') %>.replace(/\{jeton\}/g, jeton);
+    if (confirmation && !confirm(confirmation)) return;
+
+    var buttons = document.querySelectorAll('.openpay-btn');
+    var originalText = btn.innerHTML;
+    buttons.forEach(function (b) { b.disabled = true; });
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>';
+
+    try {
+      var response = await fetch('/process-openpay-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          propertyId: document.getElementById('propertyId').value,
+          jeton: jeton,
+          lang: <%- JSON.stringify(locale) %>
+        })
+      });
+      var result = await response.json().catch(function () { return {}; });
+      if (response.ok && result.success && result.payUrl) {
+        window.location.href = result.payUrl; // page de paiement openpay
+        return;
+      }
+      alert('Erreur : ' + (result.message || 'Impossible de créer le paiement.'));
+    } catch (err) {
+      console.error('Erreur openpay :', err);
+      alert('Une erreur technique est survenue.');
+    }
+    buttons.forEach(function (b) { b.disabled = false; });
+    btn.innerHTML = originalText;
+  });
 });
 </script>
 

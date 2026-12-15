@@ -30,6 +30,12 @@
   "total": "Total",
   "pay_with_paypal": "Pay with PayPal",
   "pay_with_btc": "Pay with Bitcoin",
+  "pay_with_stablecoin": "Or pay with a stablecoin (Ethereum network)",
+  "pay_with_eurc": "Pay with EURC",
+  "pay_with_usdc": "Pay with USDC",
+  "stablecoin_notice": "Send exactly the chosen token, on the Ethereum network. Any other token would not be credited automatically. Your pack is activated once the payment is confirmed on the blockchain (a few minutes).",
+  "stablecoin_confirm": "You are about to pay in {jeton} on the Ethereum network. Only send {jeton} to the address shown. Continue?",
+  "accept_cgu": "Please accept the Terms of Use.",
   "payment_method": "Payment Method",
   "footer": {
     "informations": "Information",
