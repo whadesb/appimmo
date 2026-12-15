@@ -96,7 +96,9 @@ async function generateInvoicePDF(data) {
     .text(`ID Client : ${client.userId}`, 40, doc.y + 12);
 
   // Colonne Paiement (Adaptative)
-  const displayPaymentMethod = paymentMethod === 'Bitcoin' ? 'Bitcoin (BTCPay)' : 'PayPal';
+  const displayPaymentMethod = paymentMethod === 'Bitcoin' ? 'Bitcoin (BTCPay)'
+    : paymentMethod === 'Stablecoin' ? `Stablecoin (${paypalCaptureId || 'EURC/USDC'})`
+    : 'PayPal';
   
   doc.text(`Payé le : ${paymentDate} à ${paymentTime}`, 300, doc.y - 12)
     .text(`Mode : ${displayPaymentMethod}`, 300, doc.y);
@@ -104,7 +106,10 @@ async function generateInvoicePDF(data) {
   // Affichage de la référence interne AVEC "ORD-"
   doc.text(`Réf. interne : ${displayOrderId}`, 300, doc.y + 12);
   
-  if (paymentMethod === 'Bitcoin') {
+  if (paymentMethod === 'Stablecoin') {
+     // Identifiant openpay (0x…, 66 caractères) : police réduite pour tenir dans la colonne
+     doc.fontSize(7).text(`Ref. Paiement : ${paypalOrderId}`, 300, doc.y + 24, { width: 255 }).fontSize(10);
+  } else if (paymentMethod === 'Bitcoin') {
      doc.text(`Ref. Paiement : ${paypalOrderId.replace('BTCPAY-', '')}`, 300, doc.y + 24);
   } else {
      const finalRef = (paypalCaptureId && paypalCaptureId !== '-') ? paypalCaptureId : paypalOrderId;
@@ -175,7 +180,13 @@ async function sendInvoiceByEmail(
   // Construction dynamique du HTML pour l'email
   let paymentRowsHtml = '';
   
-  if (paymentMethod === 'Bitcoin') {
+  if (paymentMethod === 'Stablecoin') {
+      paymentRowsHtml = `
+        <li><b>Réf. interne :</b> ${displayOrderId}</li>
+        <li><b>Ref. Paiement (openpay) :</b> ${paypalOrderId}</li>
+        <li><b>Moyen de paiement :</b> Stablecoin ${paypalCaptureId || ''}</li>
+      `;
+  } else if (paymentMethod === 'Bitcoin') {
       paymentRowsHtml = `
         <li><b>Réf. interne :</b> ${displayOrderId}</li>
         <li><b>Ref. Paiement (BTCPay) :</b> ${paypalOrderId.replace('BTCPAY-', '')}</li>
